@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دفتر التحويلات</title>
+<meta name="claude:search" content="دفتر تحويلات بالعربي للموبايل. تسجل المبالغ المستلمة والمحولة، والتاريخ يتسجل تلقائيا، ويظهر المجموع والباقي. Money transfer and balance tracker.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;800&display=swap">
+<style>
+:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef3f2;--card:#fff;--ink:#10262b;--mute:#5b7176;--line:#d3e0de;--in:#0b7a5c;--out:#b4462f;--head:#0f3d44}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d181b;--card:#152428;--ink:#e8f1f0;--mute:#93aaad;--line:#2a3f44;--in:#4fd1a5;--out:#f08a70;--head:#1b4a52}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d181b;--card:#152428;--ink:#e8f1f0;--mute:#93aaad;--line:#2a3f44;--in:#4fd1a5;--out:#f08a70;--head:#1b4a52}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Tajawal,Tahoma,sans-serif}
+main{max-width:460px;margin:auto;padding:14px}
+header{background:var(--head);color:#fff;border-radius:20px;padding:18px;text-align:center}
+header b{display:block;font-size:2.6rem;font-weight:800;direction:ltr}
+header .r{display:flex;justify-content:space-around;border-top:1px solid #ffffff33;margin-top:8px;padding-top:8px}
+.tabs{display:flex;gap:8px;margin:14px 0 10px}
+button{font:inherit;font-weight:800;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:12px;cursor:pointer}
+.tabs button{flex:1}
+[aria-pressed=true],#save{background:var(--c);border-color:var(--c);color:var(--bg)}
+input,select{width:100%;font:inherit;padding:13px;margin-bottom:8px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+#save{width:100%}
+button:disabled{opacity:.5}
+#msg{min-height:1.5em;color:var(--mute);margin:8px 0}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:10px;background:var(--card);border-bottom:1px solid var(--line);padding:10px 12px}
+li div{flex:1;min-width:0;overflow-wrap:anywhere}
+small{display:block;color:var(--mute)}
+li b{direction:ltr}
+li button{padding:4px 10px;font-weight:500;font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+<header>الباقي<b id="rest">…</b><div class="r"><span>استلمت <strong id="tin">0</strong></span><span>حولت <strong id="tout">0</strong></span></div></header>
+<div class="tabs"><button id="bin">اتبعتلي</button><button id="bout">حولت لحد</button></div>
+<select id="src" aria-label="خصم من تحويل"></select>
+<input id="amt" inputmode="decimal" placeholder="المبلغ" aria-label="المبلغ">
+<input id="who" aria-label="الاسم">
+<button id="save" disabled>سجّل</button>
+<p id="msg" role="status">جاري التحميل…</p>
+<button id="xl" style="width:100%;margin-bottom:10px">تنزيل شيت Excel</button>
+<ul id="list"></ul>
+<h3>التحويلات اللي خلصت</h3>
+<ul id="done"></ul>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+let type='in',items=[],col=null;
+function pick(t){type=t;const c=t=='in'?'var(--in)':'var(--out)';document.body.style.setProperty('--c',c);
+$('bin').setAttribute('aria-pressed',t=='in');$('bout').setAttribute('aria-pressed',t=='out');
+$('src').hidden=t=='in';
+$('who').placeholder=t=='in'?'من مين (اختياري)':'لمين'}
+const rem=x=>(Math.round(x.amount*100)-items.filter(y=>y.from==x.id).reduce((s,y)=>s+Math.round(y.amount*100),0))/100;
+const day=x=>new Date(x.at).toLocaleDateString('en-CA');
+const label=x=>fmt(x.amount)+(x.who?' من '+x.who:'')+' ('+day(x)+')';
+const isDone=x=>x.type=='in'&&rem(x)<=0;
+const endAt=x=>Math.max(...items.filter(y=>y.from==x.id).map(y=>y.at));
+function fill(){
+ const q=$('src'),keep=q.value;q.textContent='';q.add(new Option('اختار التحويل اللي هتخصم منه',''));
+ items.filter(x=>x.type=='in'&&rem(x)>0).sort((a,b)=>a.at-b.at).forEach(x=>q.add(new Option(label(x)+' | باقي '+fmt(rem(x)),x.id)));
+ q.value=keep;if(q.selectedIndex<0)q.value='';
+}
+function render(){
+ fill();$('done').textContent='';
+ items.filter(isDone).sort((a,b)=>endAt(b)-endAt(a)).forEach(x=>{const li=document.createElement('li'),d=document.createElement('div'),t=document.createElement('small');
+  d.textContent=label(x);t.textContent='خلص بتاريخ '+day({at:endAt(x)});d.append(t);li.append(d);$('done').append(li)});
+ if(!$('done').firstChild)$('done').textContent='لسه مفيش تحويلات خلصت';
+ const sum=t=>items.filter(x=>x.type==t).reduce((s,x)=>s+Math.round(x.amount*100),0)/100;
+ const i=sum('in'),o=sum('out');
+ $('tin').textContent=fmt(i);$('tout').textContent=fmt(o);$('rest').textContent=fmt(Math.round((i-o)*100)/100);
+ $('list').textContent='';
+ items.filter(x=>!isDone(x)).sort((a,b)=>b.at-a.at).forEach(x=>{
+  const li=document.createElement('li'),d=document.createElement('div'),s=document.createElement('small'),a=document.createElement('b'),del=document.createElement('button');
+  d.textContent=(x.type=='in'?'اتبعتلي':'حولت')+(x.who?(x.type=='in'?' من ':' لـ ')+x.who:'');
+  s.textContent=new Date(x.at).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'});d.append(s);
+  const p=items.find(y=>y.id==x.from),info=document.createElement('small');
+  info.textContent=x.type=='in'?'باقي منه '+fmt(rem(x)):p?'من تحويل '+label(p):'';d.append(info);
+  a.textContent=(x.type=='in'?'+':'−')+fmt(x.amount);a.style.color=x.type=='in'?'var(--in)':'var(--out)';
+  del.textContent='مسح';let armed=false;
+  del.onclick=async()=>{if(items.some(y=>y.from==x.id)){$('msg').textContent='امسح الأول التحويلات المخصومة من المبلغ ده';return}if(!armed){armed=true;del.textContent='تأكيد؟';setTimeout(()=>{armed=false;del.textContent='مسح'},3000);return}
+   try{await remove(x.id)}catch(e){$('msg').textContent='ماتمسحش، جرب تاني'}};
+  li.append(d,a,del);$('list').append(li)});
+}
+const local=()=>{try{localStorage.setItem('tx',JSON.stringify(items))}catch(e){throw e}};
+async function add(x){items.push(x);try{local()}catch(e){items.pop();throw e}render()}
+async function remove(id){items=items.filter(x=>x.id!=id);local();render()}
+$('save').onclick=async()=>{
+ const n=parseFloat($('amt').value.replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace('٫','.').replace(/[,٬\s]/g,''));
+ if(!(n>0)){$('msg').textContent='اكتب مبلغ أكبر من صفر';return}
+ const src=items.find(x=>x.id==$('src').value);
+ if(type=='out'){
+  if(!src){$('msg').textContent='اختار التحويل اللي هتخصم منه';return}
+  if(Math.round(n*100)>Math.round(rem(src)*100)){$('msg').textContent='المبلغ أكبر من الباقي في التحويل ده: '+fmt(rem(src));return}
+ }
+ $('save').disabled=true;
+ try{await add({id:Date.now()+'-'+Math.random().toString(36).slice(2,7),type,amount:Math.round(n*100)/100,who:$('who').value.trim(),at:Date.now(),from:type=='out'?src.id:''});
+  $('amt').value=$('who').value='';$('msg').textContent='اتسجل'}
+ catch(e){$('msg').textContent='ماتسجلش، جرب تاني'}
+ $('save').disabled=false};
+$('bin').onclick=()=>pick('in');$('bout').onclick=()=>pick('out');pick('in');
+function ready(m){$('msg').textContent=m||'';$('save').disabled=false}
+function useLocal(){try{items=JSON.parse(localStorage.getItem('tx'))||[]}catch(e){}render();ready('البيانات محفوظة على الجهاز ده بس')}
+$('xl').onclick=()=>{
+ if(!window.XLSX){$('msg').textContent='التصدير محتاج إنترنت، اتصل وافتح الملف تاني';return}
+ if(!items.length){$('msg').textContent='مفيش بيانات للتصدير';return}
+ const rows=[['التاريخ','النوع','الاسم','استلمت','حولت','الباقي','خصم من تحويل','باقي التحويل']];let c=0;
+ [...items].sort((a,b)=>a.at-b.at).forEach(x=>{const i=x.type=='in',v=Math.round(x.amount*100);c+=i?v:-v;
+  rows.push([new Date(x.at).toLocaleDateString('en-CA'),i?'اتبعتلي':'حولت',x.who,i?x.amount:'',i?'':x.amount,c/100,x.from?label(items.find(y=>y.id==x.from)):'',i?rem(x):''])});
+ const n=rows.length;
+ rows.push(['الإجمالي','','',{t:'n',f:`SUM(D2:D${n})`},{t:'n',f:`SUM(E2:E${n})`},{t:'n',f:`D${n+1}-E${n+1}`}]);
+ const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[14,10,22,14,14,14,34,14].map(wch=>({wch}));
+ const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'التحويلات');
+ const fin=[['المبلغ','من مين','تاريخ الاستلام','تاريخ ما خلص']];items.filter(isDone).forEach(x=>fin.push([x.amount,x.who,day(x),day({at:endAt(x)})]));
+ const ws2=XLSX.utils.aoa_to_sheet(fin);ws2['!cols']=[14,22,16,16].map(wch=>({wch}));XLSX.utils.book_append_sheet(wb,ws2,'خلصت');
+ XLSX.writeFile(wb,'transfers.xlsx')};
+useLocal();
+</script>
+</body>
+</html>
